@@ -1,5 +1,12 @@
 # Canarytokens-in-Ludus
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Ansible](https://img.shields.io/badge/Ansible-2.9%2B-EE0000?logo=ansible&logoColor=white)](https://www.ansible.com/)
+[![Ludus](https://img.shields.io/badge/Ludus-v2-1E88E5)](https://ludus.cloud)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/)
+[![Docker Compose](https://img.shields.io/badge/Docker%20Compose-stack-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
+[![Canarytokens](https://img.shields.io/badge/Canarytokens-Thinkst-16A5A5)](https://github.com/thinkst/canarytokens)
+
 Automated deployment of the **Thinkst Canarytokens** token-creation & alert
 platform onto a [Ludus](https://ludus.cloud) range, using the official
 [`thinkst/canarytokens-docker`](https://github.com/thinkst/canarytokens-docker)
