@@ -1,0 +1,177 @@
+---
+# Deploy the official Thinkst canarytokens-docker stack
+# (frontend + switchboard + redis + nginx) via docker compose.
+
+- name: Clone canarytokens-docker repository
+  git:
+    repo: "{{ canarytokens_repo_url }}"
+    dest: "{{ canarytokens_deploy_dir }}"
+    version: "{{ canarytokens_repo_branch }}"
+    depth: 1
+  become: true
+
+- name: Generate WireGuard private key seed (once, kept stable across runs)
+  shell: "dd bs=32 count=1 if=/dev/urandom 2>/dev/null | base64 > {{ canarytokens_deploy_dir }}/.wg_seed"
+  args:
+    creates: "{{ canarytokens_deploy_dir }}/.wg_seed"
+  become: true
+
+- name: Read WireGuard key seed
+  slurp:
+    src: "{{ canarytokens_deploy_dir }}/.wg_seed"
+  register: canarytokens_wg_seed_raw
+  become: true
+
+- name: Set WireGuard seed fact
+  set_fact:
+    canarytokens_wg_seed: "{{ canarytokens_wg_seed_raw.content | b64decode | trim }}"
+
+- name: Render frontend.env
+  template:
+    src: frontend.env.j2
+    dest: "{{ canarytokens_deploy_dir }}/frontend.env"
+    mode: "0644"
+  become: true
+
+- name: Render switchboard.env
+  template:
+    src: switchboard.env.j2
+    dest: "{{ canarytokens_deploy_dir }}/switchboard.env"
+    mode: "0644"
+  become: true
+
+# Optional lab services (Mailpit sink and/or demo page) are added via a compose
+# override so `docker compose up` manages them alongside the stack.
+- name: Ensure demo-page asset directory exists (bind-mounted by the demo container)
+  file:
+    path: "{{ canarytokens_deploy_dir }}/demo-page"
+    state: directory
+    mode: "0755"
+  become: true
+  when: canarytokens_demo_page | bool
+
+- name: Deploy compose override (Mailpit and/or demo page)
+  template:
+    src: docker-compose.override.yml.j2
+    dest: "{{ canarytokens_deploy_dir }}/docker-compose.override.yml"
+    mode: "0644"
+  become: true
+  when: canarytokens_email_provider == 'mailpit' or (canarytokens_demo_page | bool)
+
+- name: Remove compose override (no optional services enabled)
+  file:
+    path: "{{ canarytokens_deploy_dir }}/docker-compose.override.yml"
+    state: absent
+  become: true
+  when: canarytokens_email_provider != 'mailpit' and not (canarytokens_demo_page | bool)
+
+- name: Pull images and start the Canarytokens stack
+  shell: "docker compose up -d --pull always"
+  args:
+    chdir: "{{ canarytokens_deploy_dir }}"
+  become: true
+  register: canarytokens_compose_up
+  retries: 3
+  delay: 10
+  until: canarytokens_compose_up.rc == 0
+
+- name: Give services a moment to establish (switchboard->redis, nginx->switchboard)
+  pause:
+    seconds: 10
+
+- name: Reconcile any container that lost the startup race (idempotent)
+  shell: "docker compose up -d"
+  args:
+    chdir: "{{ canarytokens_deploy_dir }}"
+  become: true
+  changed_when: false
+
+- name: Wait for the frontend to accept connections
+  wait_for:
+    host: "{{ canarytokens_host_ip }}"
+    port: "{{ canarytokens_frontend_port }}"
+    timeout: 120
+    delay: 5
+  delegate_to: localhost
+  become: false
+
+- name: Wait for the nginx web UI to accept connections
+  wait_for:
+    host: "{{ canarytokens_host_ip }}"
+    port: "{{ canarytokens_web_port }}"
+    timeout: 60
+  delegate_to: localhost
+  become: false
+
+- name: Capture compose service status
+  shell: "docker compose ps"
+  args:
+    chdir: "{{ canarytokens_deploy_dir }}"
+  become: true
+  register: canarytokens_compose_ps
+  changed_when: false
+
+- name: Show compose status
+  debug:
+    msg: "{{ canarytokens_compose_ps.stdout_lines }}"
+
+# --- Hosted demo page: create (or reuse) a demo SVG token, then render the page
+- name: Discover frontend API mount prefix
+  shell: "docker exec frontend grep -oP 'ROOT_API_ENDPOINT = \"\\K[^\"]+' /srv/frontend/app.py"
+  args:
+    chdir: "{{ canarytokens_deploy_dir }}"
+  become: true
+  register: canarytokens_api_prefix
+  changed_when: false
+  when: canarytokens_demo_page | bool
+
+- name: Look for a cached demo token
+  slurp:
+    src: "{{ canarytokens_deploy_dir }}/demo-page/.token"
+  register: canarytokens_demo_token_cache
+  become: true
+  failed_when: false
+  when: canarytokens_demo_page | bool
+
+- name: Create demo SVG Canarytoken (only if not already cached)
+  uri:
+    url: "http://{{ canarytokens_host_ip }}:{{ canarytokens_frontend_port }}{{ canarytokens_api_prefix.stdout }}/generate"
+    method: POST
+    body_format: json
+    body:
+      token_type: svg
+      memo: "Ludus lab hosted demo page"
+      email: "{{ canarytokens_demo_email }}"
+    status_code: 200
+  register: canarytokens_demo_create
+  when:
+    - canarytokens_demo_page | bool
+    - canarytokens_demo_token_cache.content is not defined
+
+- name: Persist the demo token for reuse on re-runs
+  copy:
+    content: "{{ canarytokens_demo_create.json.token }}"
+    dest: "{{ canarytokens_deploy_dir }}/demo-page/.token"
+    mode: "0644"
+  become: true
+  when:
+    - canarytokens_demo_page | bool
+    - canarytokens_demo_token_cache.content is not defined
+
+- name: Resolve the demo token fact (cached or new)
+  set_fact:
+    canarytokens_demo_token: "{{ (canarytokens_demo_token_cache.content | b64decode | trim) if (canarytokens_demo_token_cache.content is defined) else canarytokens_demo_create.json.token }}"
+  when: canarytokens_demo_page | bool
+
+- name: Render the demo page index.html (embeds the token beacon)
+  template:
+    src: demo-index.html.j2
+    dest: "{{ canarytokens_deploy_dir }}/demo-page/index.html"
+    mode: "0644"
+  become: true
+  when: canarytokens_demo_page | bool
+
+- name: Show demo page URL
+  debug:
+    msg: "Demo page: http://{{ canarytokens_host_ip }}:{{ canarytokens_demo_port }}/  (token {{ canarytokens_demo_token }})"
+  when: canarytokens_demo_page | bool

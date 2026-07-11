@@ -1,0 +1,20 @@
+---
+# Stop and remove Canarytokens deployment
+# Usage: ansible-playbook -i inventory/ludus.ini playbooks/teardown.yml
+- name: Teardown Canarytokens
+  hosts: canarytokens_docker_hosts
+  gather_facts: no
+  tasks:
+    - name: Stop the Canarytokens stack
+      shell: "docker compose down"
+      args:
+        chdir: "{{ canarytokens_deploy_dir }}"
+      become: true
+      ignore_errors: yes
+
+    - name: Remove deployment directory (comment out to keep)
+      file:
+        path: "{{ canarytokens_deploy_dir }}"
+        state: absent
+      become: true
+      ignore_errors: yes

@@ -1,0 +1,110 @@
+---
+# =============================================================================
+# Canarytokens-in-Ludus :: Primary user-facing variables
+# =============================================================================
+# Everything you are likely to change lives here. Values default to the
+# CANARYTOKENS range (rangeNumber 23 -> 10.23.10.0/24) but are fully
+# overridable for any other range.
+#
+# Re-point at a different range by editing the following and matching inventory
+# entries in inventory/ludus.ini:
+# - ludus_range_id
+# - ludus_range_number
+# - canarytokens_host_ip
+# - canarytokens_hostname
+# =============================================================================
+
+# --- Ludus range identity ----------------------------------------------------
+ludus_range_id: "CANARYTOKENS"       # Ludus rangeID (VM name prefix)
+ludus_range_number: 23               # -> subnet 10.<number>.10.0/24
+
+# --- Canarytokens Docker host (Ubuntu VM) -----------------------------------
+canarytokens_host_ip: "10.23.10.30"  # CANARYTOKENS-ubuntu
+canarytokens_hostname: "canarytokens"
+
+# --- App deployment (official Thinkst docker stack) -------------------------
+# We deploy the OFFICIAL Thinkst canarytokens-docker repo (frontend +
+# switchboard + redis + nginx), NOT the app source repo / devcontainer.
+# Ref: https://github.com/thinkst/canarytokens-docker
+canarytokens_repo_url: "https://github.com/thinkst/canarytokens-docker.git"
+canarytokens_repo_branch: "master"
+canarytokens_deploy_dir: "/opt/canarytokens-docker"
+
+# Compose file in the repo root (it `extends:` common-services.yml).
+canarytokens_compose_file: "docker-compose.yml"
+
+# Published host ports (fixed by the upstream compose / common-services.yml):
+#   nginx       80:80     -> reverse proxy, serves the /generate web UI
+#   frontend    8082:8082 -> direct FastAPI/uvicorn frontend
+#   switchboard 8083:8083 (+ 25, 53, 3306, 6443, 51820) -> alert channels
+canarytokens_web_port: 80            # primary web UI (nginx)
+canarytokens_frontend_port: 8082     # direct frontend
+canarytokens_switchboard_port: 8083  # switchboard
+
+# --- Canarytokens application configuration ---------------------------------
+# CANARY_DOMAINS / CANARY_NXDOMAINS: the domains tokens are minted under. In an
+# isolated lab without public DNS delegation the platform still runs and the UI
+# works; tokens just won't fire externally until these resolve to the host.
+canarytokens_domain: "canarytokens.ludus.domain"        # CANARY_DOMAINS
+canarytokens_nxdomain: "nx.canarytokens.ludus.domain"   # CANARY_NXDOMAINS
+canarytokens_public_ip: "{{ canarytokens_host_ip }}"    # CANARY_PUBLIC_IP
+canarytokens_public_domain: "{{ canarytokens_host_ip }}" # CANARY_PUBLIC_DOMAIN
+
+# --- Alerting ---------------------------------------------------------------
+# Canarytokens alerting is configured PER TOKEN at creation time (you enter an
+# email address and/or a webhook URL in the /generate UI). See README "Alerting".
+#
+# DISCORD (and Slack/Google Chat/MS Teams): needs NO server config. Just paste
+# the webhook URL into a token's "Web hook URL" field — Canarytokens detects the
+# provider from the URL and formats the message. Discord URLs start with
+# https://discord.com/api/webhooks/...
+#
+# EMAIL: the server can only DELIVER email alerts if a mail provider is set up
+# below. Pick one provider; keep real secrets in Ansible Vault, not in git.
+# Options:
+#   "none"     - email disabled (webhook/Discord still works per token)
+#   "mailpit"  - LOCAL sink: runs a mailpit container, captures alert emails in
+#                a web UI (no internet, no creds, no delivery). Great for labs.
+#   "smtp"     - real SMTP server (e.g. Gmail app password) -> real inbox
+#   "mailgun" / "sendgrid" - transactional API providers
+# Default is "mailpit" so this self-contained lab captures alert emails locally
+# with no secrets. Set "none" to disable email, or "smtp"/etc. for real delivery.
+canarytokens_email_provider: "mailpit"
+
+# Common "From" identity (used by whichever provider is selected)
+canarytokens_alert_email_from_address: "canary@ludus.domain"
+canarytokens_alert_email_from_display: "Canarytokens"
+canarytokens_alert_email_subject: "Canarytokens Alert"
+
+# SMTP  (canarytokens_email_provider: smtp) — e.g. Gmail/Fastmail/self-hosted
+canarytokens_smtp_server: ""
+canarytokens_smtp_port: 587
+canarytokens_smtp_username: ""
+canarytokens_smtp_password: ""        # <- put in vault
+
+# Mailgun  (canarytokens_email_provider: mailgun)
+canarytokens_mailgun_api_key: ""      # <- put in vault
+canarytokens_mailgun_base_url: "https://api.mailgun.net"
+canarytokens_mailgun_domain_name: ""
+
+# Sendgrid  (canarytokens_email_provider: sendgrid)
+canarytokens_sendgrid_api_key: ""     # <- put in vault
+canarytokens_sendgrid_sandbox_mode: false
+
+# Mailpit  (canarytokens_email_provider: mailpit) — local SMTP sink container
+canarytokens_mailpit_image: "axllent/mailpit:latest"
+canarytokens_mailpit_web_port: 8025   # host web UI: http://<host>:8025
+
+# --- Optional hosted demo page ----------------------------------------------
+# When true, the role auto-creates an SVG Canarytoken and hosts a page that
+# fires it when visited (visit http://<host>:<demo_port>/ then check Mailpit).
+# The token is created once and cached in <deploy_dir>/demo-page/.token, so
+# re-runs reuse it; a full range redeploy recreates it. Delete that file to
+# force a new token.
+canarytokens_demo_page: true
+canarytokens_demo_port: 8090
+canarytokens_demo_email: "svg-demo@example.com"   # where the demo alert goes
+canarytokens_demo_image: "nginx:alpine"
+
+# Logging
+canarytokens_log_dir: "/var/log/canarytokens"

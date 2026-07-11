@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+# Optional lab services, merged into the canarytokens-docker stack.
+# Rendered when Mailpit and/or the demo page are enabled.
+services:
+{% if canarytokens_email_provider == 'mailpit' %}
+  # Local Mailpit SMTP sink — captures alert email at http://{{ canarytokens_host_ip }}:{{ canarytokens_mailpit_web_port }}
+  mailpit:
+    image: {{ canarytokens_mailpit_image }}
+    container_name: mailpit
+    restart: unless-stopped
+    ports:
+      - "{{ canarytokens_mailpit_web_port }}:8025"   # web UI (SMTP 1025 stays internal)
+{% endif %}
+{% if canarytokens_demo_page | bool %}
+  # Hosted demo page — visiting it fires the demo SVG Canarytoken.
+  demo-page:
+    image: {{ canarytokens_demo_image }}
+    container_name: canary-demo-page
+    restart: unless-stopped
+    ports:
+      - "{{ canarytokens_demo_port }}:80"
+    volumes:
+      - ./demo-page:/usr/share/nginx/html:ro
+{% endif %}

@@ -1,0 +1,44 @@
+---
+# Validate Canarytokens deployment
+# Usage: ansible-playbook -i inventory/ludus.ini playbooks/validate.yml
+- name: Validate Canarytokens deployment
+  hosts: canarytokens_docker_hosts
+  gather_facts: no
+  tasks:
+    - name: Check compose service status
+      shell: "docker compose ps"
+      args:
+        chdir: "{{ canarytokens_deploy_dir }}"
+      become: true
+      changed_when: false
+      register: compose_status
+
+    - name: Display service status
+      debug:
+        msg: "{{ compose_status.stdout_lines }}"
+
+    - name: Check web UI (nginx :{{ canarytokens_web_port }})
+      uri:
+        url: "http://{{ canarytokens_host_ip }}:{{ canarytokens_web_port }}/generate"
+        method: GET
+        status_code: [200, 301, 302]
+      delegate_to: localhost
+      become: false
+      ignore_errors: yes
+      register: web_ui_check
+
+    - name: Check frontend (:{{ canarytokens_frontend_port }})
+      uri:
+        url: "http://{{ canarytokens_host_ip }}:{{ canarytokens_frontend_port }}/generate"
+        method: GET
+        status_code: [200, 301, 302]
+      delegate_to: localhost
+      become: false
+      ignore_errors: yes
+      register: frontend_check
+
+    - name: Validation summary
+      debug:
+        msg:
+          - "Web UI (nginx :{{ canarytokens_web_port }}/generate): {{ 'RESPONDING' if web_ui_check is succeeded else 'UNREACHABLE' }}"
+          - "Frontend (:{{ canarytokens_frontend_port }}/generate): {{ 'RESPONDING' if frontend_check is succeeded else 'UNREACHABLE' }}"

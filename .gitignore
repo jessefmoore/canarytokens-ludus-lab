@@ -1,0 +1,44 @@
+# Sensitive files
+*.env
+*.vault
+private_settings.sh
+.env.local
+switchboard.env
+frontend.env
+
+# Ansible runtime
+*.retry
+__pycache__/
+.ansible/
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.iml
+
+# SSH keys (don't commit)
+*.pem
+*.key
+id_rsa*
+
+# Docker/container data
+.docker/
+docker-compose.override.yml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Live Canarytoken files (contain a working token URL) — do not commit
+tokens/

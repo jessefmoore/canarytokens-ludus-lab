@@ -1,0 +1,89 @@
+---
+# Install Docker and Docker Compose on Ubuntu host
+- name: Update apt cache
+  apt:
+    update_cache: yes
+  become: true
+
+- name: Install Docker dependencies
+  apt:
+    name:
+      - apt-transport-https
+      - ca-certificates
+      - curl
+      - gnupg
+      - lsb-release
+    state: present
+  become: true
+
+- name: Add Docker GPG key
+  apt_key:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    state: present
+  become: true
+
+- name: Add Docker repository
+  apt_repository:
+    repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_lsb.codename }} stable"
+    state: present
+  become: true
+
+- name: Install Docker
+  apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-compose-plugin
+    state: present
+  become: true
+
+- name: Start Docker service
+  systemd:
+    name: docker
+    state: started
+    enabled: true
+  become: true
+
+- name: Add localuser to docker group
+  user:
+    name: localuser
+    groups: docker
+    append: yes
+  become: true
+
+- name: Create canarytokens log directory
+  file:
+    path: "{{ canarytokens_log_dir }}"
+    state: directory
+    mode: '0755'
+  become: true
+
+# --- Free host port 53 for the Canarytokens switchboard DNS channel ----------
+# Ubuntu's systemd-resolved stub listener binds 127.0.0.53:53, which prevents
+# the switchboard container from binding 0.0.0.0:53 ("address already in use").
+# Disable the stub listener and repoint resolv.conf at the real upstream so the
+# DNS token channel can start and the host keeps working DNS.
+- name: Disable systemd-resolved stub listener (frees port 53)
+  lineinfile:
+    path: /etc/systemd/resolved.conf
+    regexp: '^#?DNSStubListener='
+    line: 'DNSStubListener=no'
+  become: true
+  register: resolved_stub
+
+- name: Point /etc/resolv.conf at systemd-resolved's real upstream list
+  file:
+    src: /run/systemd/resolve/resolv.conf
+    dest: /etc/resolv.conf
+    state: link
+    force: true
+  become: true
+  register: resolv_link
+
+- name: Restart systemd-resolved to release port 53
+  systemd:
+    name: systemd-resolved
+    state: restarted
+  become: true
+  when: resolved_stub is changed or resolv_link is changed

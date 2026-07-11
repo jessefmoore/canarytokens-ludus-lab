@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Canarytoken Demo</title>
+  <style>
+    body{font-family:system-ui,sans-serif;max-width:640px;margin:3rem auto;padding:0 1rem;line-height:1.55}
+    code{background:#eee;padding:2px 5px;border-radius:4px}
+  </style>
+</head>
+<body>
+  <h2>&#128036; Canarytoken demo page</h2>
+  <p>Loading this page fetches an invisible tracking image, which fires the
+  Canarytoken.
+{% if canarytokens_email_provider == 'mailpit' %}
+  Check <a href="http://{{ canarytokens_host_ip }}:{{ canarytokens_mailpit_web_port }}">Mailpit ({{ canarytokens_mailpit_web_port }})</a> for the alert.
+{% else %}
+  Check your configured alert channel ({{ canarytokens_email_provider }}) for the alert.
+{% endif %}
+  </p>
+  <img src="http://{{ canarytokens_host_ip }}/static/images/{{ canarytokens_demo_token }}.gif"
+       alt="" width="1" height="1" style="opacity:0">
+  <p>Refresh to fire again (~60s rate limit per token). Token memo:
+  <code>Ludus lab hosted demo page</code>.</p>
+</body>
+</html>

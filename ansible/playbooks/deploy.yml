@@ -1,0 +1,10 @@
+---
+# Deploy Canarytokens to a Ludus range
+# Usage: ansible-playbook -i inventory/ludus.ini playbooks/deploy.yml
+
+- name: Deploy Canarytokens stack
+  hosts: canarytokens_docker_hosts
+  gather_facts: yes
+  roles:
+    - docker_host
+    - canarytokens_app

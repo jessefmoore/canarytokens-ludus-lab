@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://docs.ludus.cloud/schemas/range-config.json
+# ============================================================================
+# Canarytokens-in-Ludus :: Ludus Range Configuration
+# ============================================================================
+# Ludus range for deploying Thinkst Canarytokens (token creation & alerts).
+# Range: CANARYTOKENS (rangeNumber 23 -> 10.23.10.0/24)
+#
+# Single Ubuntu 24.04 server that hosts the Canarytokens docker-compose stack
+# (app + redis + mysql). The application layer is deployed by the Ansible in
+# ../ansible (roles: docker_host, canarytokens_app).
+#
+# Deploy the infra:  putConfig (this file) -> deployRange
+# Then the app:      ansible-playbook ... playbooks/deploy.yml
+# ============================================================================
+
+ludus:
+  - vm_name: "{{ range_id }}-canarytokens"
+    hostname: "CANARYTOKENS-ubuntu"
+    template: ubuntu-24.04-x64-server-template
+    vlan: 10
+    ip_last_octet: 30
+    ram_gb: 8
+    cpus: 4
+    linux: true
+    testing:
+      snapshot: false
+      block_internet: false
